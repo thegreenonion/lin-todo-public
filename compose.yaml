@@ -1,0 +1,37 @@
+services:
+  init:
+    image: alpine:3.22
+    command: ["sh", "-ec", "test -s /secret/value || head -c 36 /dev/urandom | base64 > /secret/value"]
+    volumes:
+      - password:/secret
+  db:
+    build: ./database
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      MYSQL_DATABASE: todo
+      MYSQL_USER: todo
+      MYSQL_PASSWORD_FILE: /run/db-password/value
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_ROOT_HOST: localhost
+    volumes:
+      - password:/run/db-password:ro
+      - data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  web:
+    build: .
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - password:/run/db-password:ro
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  password:
+  data:
